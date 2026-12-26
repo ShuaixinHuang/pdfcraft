@@ -312,8 +312,12 @@ impl<'a> Inspector<'a> {
                 }
                 _ => Vec::new(),
             };
-            let in_reply_to = d.get(b"IRT").ok().and_then(|o| self.dict(o)).and_then(|p| self.text(p, b"NM"));
-            let parent = d.get(b"IRT").ok().and_then(|o| self.resolved_id(o)).and_then(|r| slots.get(&r).copied());
+            let irt = d.get(b"IRT").ok();
+            let in_reply_to = irt.and_then(|o| self.dict(o)).and_then(|p| self.text(p, b"NM"));
+            let parent = irt.and_then(|o| self.resolved_id(o)).and_then(|r| slots.get(&r).copied());
+            // A standalone note may carry a model (#11203). As in pdfcraft-annot, only a reply
+            // inherits the default, even if its parent is no longer listed.
+            let state_model = irt.and_then(|o| o.as_reference().ok()).and_then(|_| self.text(d, b"StateModel"));
             let fill_sign = self.is_fill_sign(d, &subtype);
             // Keep in step with `pdfcraft_annot::summaries`.
             let key: &[u8] = if subtype == "Line" { b"L" } else { b"Vertices" };
@@ -371,7 +375,7 @@ impl<'a> Inspector<'a> {
                 rect,
                 color,
                 index,
-                state: state_or_default(self.text(d, b"State"), self.text(d, b"StateModel").as_deref()),
+                state: state_or_default(self.text(d, b"State"), state_model.as_deref()),
                 quads,
                 locked: d.get(b"F").ok().and_then(|f| self.resolve(f).as_i64().ok()).unwrap_or(0) & 128 != 0,
                 intent: self.name(d, b"IT"),

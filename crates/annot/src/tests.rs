@@ -273,6 +273,36 @@ fn a_long_status_history_keeps_chaining_to_the_latest() {
     assert_eq!(list(&doc, 0)[next].reference(b"IRT"), latest);
 }
 
+fn note_with_state_model(model: &str) -> (Document, usize) {
+    let mut doc = fixture();
+    let note = add_annotation(&mut doc, &new(0, Shape::Note { at: [100.0, 100.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    let page = page_refs(&doc).unwrap()[0];
+    let r = annots(&doc, page)[note].as_ref().unwrap();
+    doc.update_dict(r, |d| {
+        d.set(b"StateModel".to_vec(), PdfString::text(model));
+    })
+    .unwrap();
+    (doc, note)
+}
+
+#[test]
+fn a_state_model_on_a_standalone_note_does_not_make_it_a_status() {
+    for model in ["Review", "Marked"] {
+        let (doc, note) = note_with_state_model(model);
+        let summary = summaries(&doc).into_iter().find(|s| s.page == 0 && s.index == note).unwrap();
+        assert_eq!(summary.state, None, "{model}");
+    }
+}
+
+#[test]
+fn review_history_stops_at_a_note_that_carries_a_state_model() {
+    let (mut doc, note) = note_with_state_model("Review");
+    let page = page_refs(&doc).unwrap()[0];
+    let first = set_review_state(&mut doc, 0, note, ReviewState::Accepted, "Bob", &meta("s1")).unwrap();
+    let next = set_review_state(&mut doc, 0, note, ReviewState::Completed, "Bob", &meta("s2")).unwrap();
+    assert_eq!(list(&doc, 0)[next].reference(b"IRT"), annots(&doc, page)[first].as_ref());
+}
+
 /// Review on #4126: a reply with `/StateModel` but no `/State` has the model's default state
 /// (ISO 32000-2 Table 175), for the reader as for the writer: it is Bob's latest status, None,
 /// and his next change replies to it.

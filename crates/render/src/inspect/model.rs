@@ -1160,15 +1160,17 @@ mod review_state_tests {
     }
 
     /// The inspector reads a `/StateModel`-only reply as the model's default state, so it counts
-    /// as Bob's status (None) on the note.
+    /// as Bob's status (None) on the note. The same model on the note itself must not hide it (#11203).
     #[test]
     fn the_inspector_reads_a_state_model_alone_as_its_default() {
         let objs: Vec<&[u8]> = vec![
             b"<< /Type /Catalog /Pages 2 0 R >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R] >>",
-            b"<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (note) /T (Ann) >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R 6 0 R] >>",
+            b"<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (note) /T (Ann) /Contents (Please check) /StateModel (Review) >>",
             b"<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (bare) /T (Bob) /IRT 4 0 R /F 30 /StateModel (Review) >>",
+            b"<< /Type /Annot /Subtype /Text /Rect [40 40 60 60] /NM (lost) /IRT 7 0 R /F 30 /StateModel (Marked) >>",
+            b"<< /Type /Annot /Subtype /Text /Rect [40 40 60 60] /NM (not-listed) >>",
         ];
         let mut out = b"%PDF-1.7\n".to_vec();
         let mut offsets = Vec::new();
@@ -1186,6 +1188,8 @@ mod review_state_tests {
         out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
         let info = crate::inspect(std::sync::Arc::new(out), None).expect("inspects");
         let note = by_name(&info.annotations, "note");
+        assert!(note.is_comment());
+        assert!(!by_name(&info.annotations, "lost").is_comment(), "a status with an unlisted parent stays hidden");
         assert_eq!(ReviewStates::new(&info.annotations).statuses(note), [("Bob", "None")]);
     }
 
